@@ -236,27 +236,8 @@ class Desktop(QWidget):
  def divider(self):
   line=QFrame();line.setFixedHeight(1);line.setStyleSheet('background:rgba(162,184,211,55)');return line
  def choose_appearance(self):
-  d,v=self.panel('المظهر')
-  note=QLabel('الخلفية الحالية مستوحاة من مرجعك. يمكنك اختيار خلفية شخصية.');note.setWordWrap(True);v.addWidget(note)
-  mode=QComboBox();mode.addItem('داكن','dark');mode.addItem('نهاري','light');mode.setCurrentIndex(1 if self.appearance['mode']=='light' else 0);mode.setAccessibleName('نمط المظهر');v.addWidget(mode)
-  def set_mode():self.appearance['mode']=mode.currentData();self.save_appearance()
-  mode.currentIndexChanged.connect(set_mode)
-  for key,title in [('performance','وضع الأداء — إيقاف ضبابية الخلفية'),('reduce_motion','تقليل الحركة')]:
-   option=QCheckBox(title);option.setChecked(self.appearance[key]);option.setAccessibleName(title);v.addWidget(option)
-   def change(value,k=key):self.appearance[k]=bool(value);self.save_appearance()
-   option.toggled.connect(change)
-  size_title=QLabel('حجم أيقونات التطبيقات');v.addWidget(size_title)
-  size=QSlider(Qt.Horizontal);size.setRange(48,68);size.setValue(self.appearance['icon_size']);size.setAccessibleName('حجم الأيقونات');v.addWidget(size)
-  def set_size():self.appearance['icon_size']=size.value();self.save_appearance()
-  size.sliderReleased.connect(set_size)
-  b=QPushButton('اختيار خلفية');v.addWidget(b)
-  def choose():
-   path,_=QFileDialog.getOpenFileName(self,'الخلفية',str(Path.home()),'Images (*.png *.jpg *.jpeg)')
-   if path:
-    image=QPixmap(path)
-    if not image.isNull():
-     STATE.mkdir(parents=True,exist_ok=True);(STATE/'wallpaper-path.txt').write_text(path);self.wallpaper=image;self.update_background();self.update()
-  b.clicked.connect(choose);self.apply_appearance();d.show()
+  # Appearance is handled by native System Settings; no custom dialog.
+  self.launch('settings', ['systemsettings'])
  def toggle_airplane(self):
   answer=QMessageBox.question(self,'وضع الطيران','تعطيل الاتصالات اللاسلكية؟ اختر لا لاستعادة الحالة السابقة.',QMessageBox.Yes|QMessageBox.No|QMessageBox.Cancel)
   if answer==QMessageBox.Cancel:return
@@ -334,48 +315,8 @@ class Desktop(QWidget):
  def action(self,v,title,key,command):
   b=QPushButton(title);b.setEnabled(bool(shutil.which(command[0])));b.setToolTip(' '.join(command));b.clicked.connect(lambda:self.launch(key,command));v.addWidget(b);return b
  def settings(self):
-  d,v=self.panel('الإعدادات');d.resize(940,720);d.setLayoutDirection(Qt.RightToLeft)
-  search=QLineEdit();search.setPlaceholderText('ابحث في الإعدادات…');search.setAccessibleName('بحث الإعدادات');v.addWidget(search)
-  layout=QGridLayout();layout.setSpacing(16);v.addLayout(layout,1);buttons=[];groups=[]
-  catalog=[
-   ('الاتصالات',[
-    ('Wi-Fi','wifi',lambda:self.radios.show('wifi'),None),
-    ('Bluetooth','bluetooth',lambda:self.radios.show('bluetooth'),None),
-    ('الشبكات والاتصالات','network',lambda:self.launch('network',['nm-connection-editor']),'nm-connection-editor')]),
-   ('المظهر والتفاعل',[
-    ('المظهر والخلفية والحركة','appearance',self.choose_appearance,None),
-    ('الشاشة والسطوع','display',lambda:self.launch('display',['systemsettings5']),'systemsettings5'),
-    ('الصوت','volume',lambda:self.launch('sound',['pavucontrol']),'pavucontrol'),
-    ('لوحة المفاتيح على الشاشة','keyboard',lambda:self.launch('keyboard',['onboard']),'onboard')]),
-   ('النظام والأجهزة',[
-    ('البطارية والطاقة','battery',self.power,None),
-    ('RAM والتخزين','files',self.system_information,None),
-    ('مراقبة العمليات','performance',lambda:self.launch('tasks',['plasma-systemmonitor']),'plasma-systemmonitor'),
-    ('تحديثات النظام','update',self.updates,None)]),
-   ('الحسابات والمزيد',[
-    ('الحسابات وكلمة المرور','accounts',lambda:self.launch('password',['systemsettings5','kcm_users']),'systemsettings5'),
-    ('جميع إعدادات Ubuntu','settings',lambda:self.launch('all-settings',['systemsettings5']),'systemsettings5'),
-    ('حول GITM OS','reports',self.system_information,None)])]
-  for index,(title,entries) in enumerate(catalog):
-   card=GlassPanel(self,d);column=QVBoxLayout(card);column.setContentsMargins(18,14,18,14);column.setSpacing(7)
-   heading=QLabel(title);heading.setStyleSheet('font-size:15px;font-weight:bold;color:#b6c5de');column.addWidget(heading);members=[]
-   for label,icon,callback,program in entries:
-    button=QPushButton(label);button.setIcon(self.icon(icon));button.setIconSize(QSize(30,30));button.setMinimumHeight(48);button.setAccessibleName(label)
-    button.setStyleSheet('QPushButton{text-align:right;border:0;border-radius:12px;padding:8px 12px;}')
-    if program and not shutil.which(program):button.setEnabled(False);button.setToolTip('البرنامج غير مثبت')
-    button.clicked.connect(callback);column.addWidget(button);buttons.append(button);members.append(button)
-   column.addStretch();layout.addWidget(card,index//2,index%2);groups.append((card,title,members))
-  empty=QLabel('لا توجد إعدادات مطابقة');empty.setAlignment(Qt.AlignCenter);empty.hide();v.addWidget(empty)
-  def filter_settings(text):
-   query=text.strip().casefold();found=False
-   for card,title,members in groups:
-    matching=False
-    for button in members:
-     show=query in (title+' '+button.text()).casefold();button.setVisible(show);matching|=show
-    card.setVisible(matching);found|=matching
-   empty.setVisible(not found)
-  search.textChanged.connect(filter_settings)
-  self.apply_appearance();d.show()
+  # Native settings only: never build a custom duplicate dialog.
+  self.launch('settings', ['systemsettings'])
  def system_information(self):
   d,v=self.panel('حول GITM OS');d.setLayoutDirection(Qt.RightToLeft)
   from desktop_radios import battery_info
